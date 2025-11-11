@@ -1,6 +1,6 @@
-import { eq } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
-import { InsertUser, users } from "../drizzle/schema";
+import { InsertJournalEntry, InsertMoodAnalytic, InsertUser, journalEntries, moodAnalytics, users } from "../drizzle/schema";
 import { ENV } from './_core/env';
 
 let _db: ReturnType<typeof drizzle> | null = null;
@@ -89,4 +89,58 @@ export async function getUserByOpenId(openId: string) {
   return result.length > 0 ? result[0] : undefined;
 }
 
-// TODO: add feature queries here as your schema grows.
+export async function createJournalEntry(entry: InsertJournalEntry) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  const result = await db.insert(journalEntries).values(entry);
+  return result;
+}
+
+export async function getUserJournalEntries(userId: number, limit = 50) {
+  const db = await getDb();
+  if (!db) return [];
+  return db.select().from(journalEntries)
+    .where(eq(journalEntries.userId, userId))
+    .orderBy(desc(journalEntries.createdAt))
+    .limit(limit);
+}
+
+export async function getJournalEntryById(id: number) {
+  const db = await getDb();
+  if (!db) return null;
+  const result = await db.select().from(journalEntries)
+    .where(eq(journalEntries.id, id))
+    .limit(1);
+  return result[0] || null;
+}
+
+export async function updateJournalEntry(id: number, updates: Partial<InsertJournalEntry>) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  return db.update(journalEntries)
+    .set(updates)
+    .where(eq(journalEntries.id, id));
+}
+
+export async function deleteJournalEntry(id: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  return db.delete(journalEntries).where(eq(journalEntries.id, id));
+}
+
+export async function getUserMoodAnalytics(userId: number, days = 30) {
+  const db = await getDb();
+  if (!db) return [];
+  const cutoffDate = new Date();
+  cutoffDate.setDate(cutoffDate.getDate() - days);
+  return db.select().from(moodAnalytics)
+    .where(eq(moodAnalytics.userId, userId))
+    .orderBy(desc(moodAnalytics.date))
+    .limit(days);
+}
+
+export async function createMoodAnalytic(analytic: InsertMoodAnalytic) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  return db.insert(moodAnalytics).values(analytic);
+}

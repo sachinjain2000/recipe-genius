@@ -25,4 +25,33 @@ export const users = mysqlTable("users", {
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
 
-// TODO: Add your tables here
+// Journal entries with sentiment analysis
+export const journalEntries = mysqlTable("journal_entries", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("userId").notNull(),
+  title: varchar("title", { length: 255 }),
+  content: text("content").notNull(),
+  sentiment: varchar("sentiment", { length: 50 }), // positive, negative, neutral, mixed
+  sentimentScore: varchar("sentimentScore", { length: 20 }), // confidence score as string
+  emotions: text("emotions"), // JSON array of detected emotions
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
+export type JournalEntry = typeof journalEntries.$inferSelect;
+export type InsertJournalEntry = typeof journalEntries.$inferInsert;
+
+// Mood analytics for tracking patterns over time
+export const moodAnalytics = mysqlTable("mood_analytics", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("userId").notNull(),
+  date: timestamp("date").notNull(),
+  averageSentiment: varchar("averageSentiment", { length: 50 }),
+  dominantEmotion: varchar("dominantEmotion", { length: 50 }),
+  entryCount: int("entryCount").default(0),
+  insights: text("insights"), // Generated insights for the day/week
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+export type MoodAnalytic = typeof moodAnalytics.$inferSelect;
+export type InsertMoodAnalytic = typeof moodAnalytics.$inferInsert;
