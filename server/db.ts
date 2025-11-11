@@ -1,11 +1,10 @@
-import { desc, eq } from "drizzle-orm";
+import { eq, desc, and } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
-import { InsertJournalEntry, InsertMoodAnalytic, InsertUser, journalEntries, moodAnalytics, users } from "../drizzle/schema";
+import { InsertUser, users, recipes, userIngredients, recipeGenerations, Recipe, UserIngredient } from "../drizzle/schema";
 import { ENV } from './_core/env';
 
 let _db: ReturnType<typeof drizzle> | null = null;
 
-// Lazily create the drizzle instance so local tooling can run without a DB.
 export async function getDb() {
   if (!_db && process.env.DATABASE_URL) {
     try {
@@ -85,62 +84,89 @@ export async function getUserByOpenId(openId: string) {
   }
 
   const result = await db.select().from(users).where(eq(users.openId, openId)).limit(1);
-
   return result.length > 0 ? result[0] : undefined;
 }
 
-export async function createJournalEntry(entry: InsertJournalEntry) {
+// Recipe functions
+export async function createRecipe(recipe: typeof recipes.$inferInsert): Promise<Recipe> {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  const result = await db.insert(journalEntries).values(entry);
-  return result;
+
+  const result = await db.insert(recipes).values(recipe);
+  const insertedId = Number(result[0].insertId);
+  
+  const inserted = await db.select().from(recipes).where(eq(recipes.id, insertedId)).limit(1);
+  return inserted[0];
 }
 
-export async function getUserJournalEntries(userId: number, limit = 50) {
+export async function getUserRecipes(userId: number): Promise<Recipe[]> {
   const db = await getDb();
   if (!db) return [];
-  return db.select().from(journalEntries)
-    .where(eq(journalEntries.userId, userId))
-    .orderBy(desc(journalEntries.createdAt))
-    .limit(limit);
+
+  return db.select().from(recipes).where(eq(recipes.userId, userId)).orderBy(desc(recipes.createdAt));
 }
 
-export async function getJournalEntryById(id: number) {
+export async function getRecipeById(recipeId: number): Promise<Recipe | undefined> {
   const db = await getDb();
-  if (!db) return null;
-  const result = await db.select().from(journalEntries)
-    .where(eq(journalEntries.id, id))
-    .limit(1);
-  return result[0] || null;
+  if (!db) return undefined;
+
+  const result = await db.select().from(recipes).where(eq(recipes.id, recipeId)).limit(1);
+  return result[0];
 }
 
-export async function updateJournalEntry(id: number, updates: Partial<InsertJournalEntry>) {
+export async function updateRecipe(recipeId: number, updates: Partial<Recipe>): Promise<void> {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  return db.update(journalEntries)
-    .set(updates)
-    .where(eq(journalEntries.id, id));
+
+  await db.update(recipes).set(updates).where(eq(recipes.id, recipeId));
 }
 
-export async function deleteJournalEntry(id: number) {
+export async function deleteRecipe(recipeId: number): Promise<void> {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  return db.delete(journalEntries).where(eq(journalEntries.id, id));
+
+  await db.delete(recipes).where(eq(recipes.id, recipeId));
 }
 
-export async function getUserMoodAnalytics(userId: number, days = 30) {
+export async function getFavoriteRecipes(userId: number): Promise<Recipe[]> {
   const db = await getDb();
   if (!db) return [];
-  const cutoffDate = new Date();
-  cutoffDate.setDate(cutoffDate.getDate() - days);
-  return db.select().from(moodAnalytics)
-    .where(eq(moodAnalytics.userId, userId))
-    .orderBy(desc(moodAnalytics.date))
-    .limit(days);
+
+  return db.select().from(recipes)
+    .where(and(eq(recipes.userId, userId), eq(recipes.isFavorite, 1)))
+    .orderBy(desc(recipes.createdAt));
 }
 
-export async function createMoodAnalytic(analytic: InsertMoodAnalytic) {
+// User ingredients functions
+export async function addUserIngredient(ingredient: typeof userIngredients.$inferInsert): Promise<UserIngredient> {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  return db.insert(moodAnalytics).values(analytic);
+
+  const result = await db.insert(userIngredients).values(ingredient);
+  const insertedId = Number(result[0].insertId);
+  
+  const inserted = await db.select().from(userIngredients).where(eq(userIngredients.id, insertedId)).limit(1);
+  return inserted[0];
+}
+
+export async function getUserIngredients(userId: number): Promise<UserIngredient[]> {
+  const db = await getDb();
+  if (!db) return [];
+
+  return db.select().from(userIngredients).where(eq(userIngredients.userId, userId)).orderBy(desc(userIngredients.addedAt));
+}
+
+export async function deleteUserIngredient(ingredientId: number): Promise<void> {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  await db.delete(userIngredients).where(eq(userIngredients.id, ingredientId));
+}
+
+// Recipe generation history
+export async function logRecipeGeneration(generation: typeof recipeGenerations.$inferInsert): Promise<void> {
+  const db = await getDb();
+  if (!db) return;
+
+  await db.insert(recipeGenerations).values(generation);
 }

@@ -1,43 +1,45 @@
-# Project TODO
+# RecipeGenius TODO
 
 ## Database Schema
-- [x] Create journal_entries table with sentiment analysis fields
-- [x] Create mood_analytics table for aggregated insights
+- [x] Create recipes table with all recipe details
+- [x] Create user_ingredients table for pantry management  
+- [x] Create recipe_ratings table for user feedback
 - [x] Push database migrations
 
 ## Backend Implementation
-- [x] Install Python dependencies for sentiment analysis (transformers, torch)
-- [x] Create sentiment analysis service using DistilBERT model
-- [x] Implement tRPC procedures for journal CRUD operations
-- [x] Implement sentiment analysis endpoint
-- [x] Implement analytics aggregation procedures
-- [ ] Add weekly insights generation
+- [x] Install Python dependencies (transformers, torch, accelerate)
+- [x] Create Qwen2.5-0.5B recipe generation service
+- [x] Implement tRPC procedures for recipe CRUD operations
+- [x] Implement recipe generation endpoint with streaming
+- [x] Implement ingredient management procedures
+- [x] Add recipe rating and favorites functionality
 
 ## Frontend Implementation
-- [x] Design color palette and theme (calming, mental health focused)
-- [x] Create journal entry form with real-time sentiment display
-- [x] Build dashboard with mood visualization charts
-- [x] Implement journal entries list view
-- [ ] Add weekly insights display
-- [x] Create navigation structure
+- [x] Design color palette (orange, green, warm tones)
+- [x] Create ingredient input form with autocomplete
+- [x] Build recipe generation interface with AI loading states
+- [x] Create recipe cards with images and ratings
+- [x] Implement recipe detail view with instructions
+- [x] Add favorites and rating functionality
+- [ ] Create pantry management interface
 - [x] Add responsive design for mobile
 
 ## Testing & Validation
-- [x] Test sentiment analysis accuracy
-- [x] Test full user flow (create entry, view analytics)
+- [x] Test recipe generation with various inputs
+- [x] Test full user flow (add ingredients, generate recipe, save)
 - [x] Verify mobile responsiveness
 - [x] Create checkpoint
 
 ## Deployment
 - [x] Create Dockerfile with Python and Node.js
 - [x] Configure Hugging Face Spaces deployment
-- [ ] Deploy to Hugging Face Spaces (manual step - instructions provided)
-- [ ] Obtain shareable link (after manual deployment)
+- [ ] Deploy to Hugging Face Spaces
+- [ ] Obtain shareable link
 
 ## GitHub & Documentation
-- [x] Initialize git repository
-- [x] Push to GitHub
-- [x] Create comprehensive README with personality
-- [x] Add project screenshots
-- [x] Document local setup instructions
-- [x] Create deployment guide
+- [ ] Initialize git repository
+- [ ] Push to GitHub
+- [ ] Create comprehensive README with personality
+- [ ] Add project screenshots
+- [ ] Document local setup instructions
+- [ ] Create deployment guide

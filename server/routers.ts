@@ -1,151 +1,207 @@
 import { COOKIE_NAME } from "@shared/const";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
-import { protectedProcedure, publicProcedure, router } from "./_core/trpc";
+import { publicProcedure, protectedProcedure, router } from "./_core/trpc";
 import { z } from "zod";
 import * as db from "./db";
-import { exec } from "child_process";
-import { promisify } from "util";
+import { spawn } from "child_process";
+import path from "path";
 
-const execAsync = promisify(exec);
+// Helper function to call Python recipe generator
+async function generateRecipeWithAI(input: {
+  ingredients: string[];
+  dietaryRestrictions?: string[];
+  cuisine?: string;
+  difficulty?: string;
+  cookingTime?: number;
+}): Promise<any> {
+  return new Promise((resolve, reject) => {
+    const pythonScript = path.join(process.cwd(), 'server', 'recipe_generator.py');
+    const inputJson = JSON.stringify(input);
+    
+    const pythonProcess = spawn('python3', [pythonScript, inputJson]);
+    
+    let stdout = '';
+    let stderr = '';
+    
+    pythonProcess.stdout.on('data', (data) => {
+      stdout += data.toString();
+    });
+    
+    pythonProcess.stderr.on('data', (data) => {
+      stderr += data.toString();
+    });
+    
+    pythonProcess.on('close', (code) => {
+      if (code !== 0) {
+        console.error('Python script error:', stderr);
+        reject(new Error(`Recipe generation failed: ${stderr}`));
+        return;
+      }
+      
+      try {
+        const result = JSON.parse(stdout);
+        resolve(result);
+      } catch (error) {
+        reject(new Error('Failed to parse recipe JSON'));
+      }
+    });
+  });
+}
 
 export const appRouter = router({
-    // if you need to use socket.io, read and register route in server/_core/index.ts, all api should start with '/api/' so that the gateway can route correctly
   system: systemRouter,
+  
   auth: router({
     me: publicProcedure.query(opts => opts.ctx.user),
     logout: publicProcedure.mutation(({ ctx }) => {
       const cookieOptions = getSessionCookieOptions(ctx.req);
       ctx.res.clearCookie(COOKIE_NAME, { ...cookieOptions, maxAge: -1 });
-      return {
-        success: true,
-      } as const;
+      return { success: true } as const;
     }),
   }),
 
-  journal: router({
-    list: protectedProcedure.query(async ({ ctx }) => {
-      return db.getUserJournalEntries(ctx.user.id);
-    }),
-
-    create: protectedProcedure
-      .input(
-        z.object({
-          title: z.string().optional(),
-          content: z.string().min(1),
-        })
-      )
+  recipes: router({
+    // Generate a new recipe using AI
+    generate: protectedProcedure
+      .input(z.object({
+        ingredients: z.array(z.string()).min(1, "At least one ingredient is required"),
+        dietaryRestrictions: z.array(z.string()).optional(),
+        cuisine: z.string().optional(),
+        difficulty: z.enum(["easy", "medium", "hard"]).optional(),
+        cookingTime: z.number().optional(),
+      }))
       .mutation(async ({ ctx, input }) => {
-        // Analyze sentiment using Python script
-        let sentiment = "neutral";
-        let sentimentScore = "0.0";
-        let emotions = "[]";
-
+        const startTime = Date.now();
+        
         try {
-          const { stdout } = await execAsync(
-            `python3 server/sentiment_analysis.py ${JSON.stringify(input.content)}`
-          );
-          const analysis = JSON.parse(stdout);
-          sentiment = analysis.sentiment;
-          sentimentScore = analysis.score.toString();
-          emotions = JSON.stringify(analysis.emotions);
+          // Generate recipe using Qwen2.5
+          const generatedRecipe = await generateRecipeWithAI({
+            ingredients: input.ingredients,
+            dietaryRestrictions: input.dietaryRestrictions,
+            cuisine: input.cuisine,
+            difficulty: input.difficulty,
+            cookingTime: input.cookingTime,
+          });
+          
+          // Save to database
+          const recipe = await db.createRecipe({
+            userId: ctx.user.id,
+            title: generatedRecipe.title,
+            description: generatedRecipe.description,
+            ingredients: generatedRecipe.ingredients,
+            instructions: generatedRecipe.instructions,
+            cookingTime: generatedRecipe.cookingTime,
+            servings: generatedRecipe.servings,
+            difficulty: generatedRecipe.difficulty || input.difficulty || "medium",
+            cuisine: generatedRecipe.cuisine || input.cuisine,
+            dietaryTags: generatedRecipe.dietaryTags || input.dietaryRestrictions,
+            rating: 0,
+            isFavorite: 0,
+          });
+          
+          // Log generation for analytics
+          const generationTime = Date.now() - startTime;
+          await db.logRecipeGeneration({
+            userId: ctx.user.id,
+            prompt: `Generate recipe with: ${input.ingredients.join(', ')}`,
+            inputIngredients: input.ingredients,
+            dietaryRestrictions: input.dietaryRestrictions,
+            cuisinePreference: input.cuisine,
+            generatedRecipeId: recipe.id,
+            generationTime,
+          });
+          
+          return recipe;
         } catch (error) {
-          console.error("Sentiment analysis failed:", error);
+          console.error('Recipe generation error:', error);
+          throw new Error('Failed to generate recipe. Please try again.');
         }
-
-        await db.createJournalEntry({
-          userId: ctx.user.id,
-          title: input.title,
-          content: input.content,
-          sentiment,
-          sentimentScore,
-          emotions,
-        });
-
-        return { success: true, sentiment, emotions: JSON.parse(emotions) };
       }),
 
-    delete: protectedProcedure
+    // Get all user recipes
+    list: protectedProcedure.query(async ({ ctx }) => {
+      return db.getUserRecipes(ctx.user.id);
+    }),
+
+    // Get a single recipe by ID
+    getById: protectedProcedure
       .input(z.object({ id: z.number() }))
-      .mutation(async ({ ctx, input }) => {
-        const entry = await db.getJournalEntryById(input.id);
-        if (!entry || entry.userId !== ctx.user.id) {
-          throw new Error("Entry not found or unauthorized");
-        }
-        await db.deleteJournalEntry(input.id);
+      .query(async ({ input }) => {
+        return db.getRecipeById(input.id);
+      }),
+
+    // Get favorite recipes
+    favorites: protectedProcedure.query(async ({ ctx }) => {
+      return db.getFavoriteRecipes(ctx.user.id);
+    }),
+
+    // Toggle favorite status
+    toggleFavorite: protectedProcedure
+      .input(z.object({
+        id: z.number(),
+        isFavorite: z.boolean(),
+      }))
+      .mutation(async ({ input }) => {
+        await db.updateRecipe(input.id, {
+          isFavorite: input.isFavorite ? 1 : 0,
+        });
         return { success: true };
       }),
 
-    analyzeSentiment: protectedProcedure
-      .input(z.object({ text: z.string() }))
+    // Rate a recipe
+    rate: protectedProcedure
+      .input(z.object({
+        id: z.number(),
+        rating: z.number().min(0).max(5),
+      }))
       .mutation(async ({ input }) => {
-        try {
-          const { stdout } = await execAsync(
-            `python3 server/sentiment_analysis.py ${JSON.stringify(input.text)}`
-          );
-          return JSON.parse(stdout);
-        } catch (error) {
-          console.error("Sentiment analysis failed:", error);
-          return { sentiment: "neutral", score: 0, emotions: [] };
-        }
+        await db.updateRecipe(input.id, {
+          rating: input.rating,
+        });
+        return { success: true };
+      }),
+
+    // Delete a recipe
+    delete: protectedProcedure
+      .input(z.object({ id: z.number() }))
+      .mutation(async ({ input }) => {
+        await db.deleteRecipe(input.id);
+        return { success: true };
       }),
   }),
 
-  analytics: router({
-    getMoodData: protectedProcedure
-      .input(z.object({ days: z.number().default(30) }))
-      .query(async ({ ctx, input }) => {
-        const entries = await db.getUserJournalEntries(ctx.user.id, 1000);
-        
-        // Group by date and calculate daily sentiment
-        const dailyData = new Map<string, { positive: number; negative: number; neutral: number; total: number }>();
-        
-        entries.forEach((entry) => {
-          const date = entry.createdAt.toISOString().split("T")[0];
-          if (!dailyData.has(date)) {
-            dailyData.set(date, { positive: 0, negative: 0, neutral: 0, total: 0 });
-          }
-          const day = dailyData.get(date)!;
-          day.total++;
-          if (entry.sentiment === "positive") day.positive++;
-          else if (entry.sentiment === "negative") day.negative++;
-          else day.neutral++;
+  ingredients: router({
+    // Add ingredient to user's pantry
+    add: protectedProcedure
+      .input(z.object({
+        ingredientName: z.string().min(1),
+        quantity: z.string().optional(),
+        unit: z.string().optional(),
+        category: z.string().optional(),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        return db.addUserIngredient({
+          userId: ctx.user.id,
+          ingredientName: input.ingredientName,
+          quantity: input.quantity,
+          unit: input.unit,
+          category: input.category,
         });
-
-        return Array.from(dailyData.entries())
-          .map(([date, data]) => ({
-            date,
-            ...data,
-            dominantSentiment:
-              data.positive > data.negative && data.positive > data.neutral
-                ? "positive"
-                : data.negative > data.positive && data.negative > data.neutral
-                ? "negative"
-                : "neutral",
-          }))
-          .sort((a, b) => a.date.localeCompare(b.date))
-          .slice(-input.days);
       }),
 
-    getEmotionDistribution: protectedProcedure.query(async ({ ctx }) => {
-      const entries = await db.getUserJournalEntries(ctx.user.id, 1000);
-      const emotionCounts = new Map<string, number>();
-
-      entries.forEach((entry) => {
-        try {
-          const emotions = JSON.parse(entry.emotions || "[]");
-          emotions.forEach((emotion: string) => {
-            emotionCounts.set(emotion, (emotionCounts.get(emotion) || 0) + 1);
-          });
-        } catch (e) {
-          // Skip invalid JSON
-        }
-      });
-
-      return Array.from(emotionCounts.entries())
-        .map(([emotion, count]) => ({ emotion, count }))
-        .sort((a, b) => b.count - a.count);
+    // Get all user ingredients
+    list: protectedProcedure.query(async ({ ctx }) => {
+      return db.getUserIngredients(ctx.user.id);
     }),
+
+    // Delete an ingredient
+    delete: protectedProcedure
+      .input(z.object({ id: z.number() }))
+      .mutation(async ({ input }) => {
+        await db.deleteUserIngredient(input.id);
+        return { success: true };
+      }),
   }),
 });
 

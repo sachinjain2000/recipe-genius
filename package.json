@@ -1,6 +1,7 @@
 {
-  "name": "mindful-journal",
+  "name": "recipe-genius",
   "version": "1.0.0",
+  "description": "AI-powered recipe generator using Qwen2.5",
   "type": "module",
   "license": "MIT",
   "scripts": {

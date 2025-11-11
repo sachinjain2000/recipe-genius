@@ -1,4 +1,4 @@
-# Multi-stage build for MindfulJournal
+# Multi-stage build for RecipeGenius
 # Stage 1: Build frontend
 FROM node:22-slim AS frontend-builder
 
@@ -50,12 +50,12 @@ COPY drizzle ./drizzle
 COPY shared ./shared
 COPY drizzle.config.ts ./
 
-# Expose port
-EXPOSE 3000
+# Expose port (Hugging Face Spaces uses 7860)
+EXPOSE 7860
 
 # Set environment variables
 ENV NODE_ENV=production
-ENV PORT=3000
+ENV PORT=7860
 
 # Start the application
 CMD ["pnpm", "start"]

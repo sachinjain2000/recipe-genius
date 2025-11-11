@@ -11,3 +11,5 @@ screenshots
 coverage
 .vscode
 .idea
+.huggingface
+.cache

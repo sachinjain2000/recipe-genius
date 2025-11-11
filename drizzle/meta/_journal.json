@@ -15,6 +15,13 @@
       "when": 1762823520337,
       "tag": "0001_fat_rage",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "5",
+      "when": 1762827892990,
+      "tag": "0002_flaky_vindicator",
+      "breakpoints": true
     }
   ]
 }
